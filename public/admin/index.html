@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rydo Admin</title>
+  <link rel="icon" href="logo.svg" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="admin.css" />
+  <meta name="robots" content="noindex" />
+</head>
+<body>
+  <!-- Login -->
+  <section id="login" class="login hidden">
+    <form id="loginForm" class="login-card">
+      <img src="logo.svg" alt="Rydo" class="login-logo" />
+      <h1>Rydo Admin</h1>
+      <p class="muted">Sign in to manage bookings and vehicles</p>
+      <label>Username<input name="username" autocomplete="username" required /></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
+      <button class="btn primary block" type="submit">Sign in</button>
+      <p id="loginError" class="error"></p>
+    </form>
+  </section>
+
+  <!-- App -->
+  <div id="app" class="layout hidden">
+    <aside class="sidebar">
+      <div class="brand"><img src="logo.svg" alt="" /><span>Rydo</span>
+        <button id="bell" class="bell" title="Notifications">🔔<span id="bellCount" class="bell-count hidden"></span></button>
+      </div>
+      <nav>
+        <a href="#dashboard" data-page="dashboard">📊 Dashboard</a>
+        <a href="#bookings" data-page="bookings">🧾 Bookings <span id="pendingBadge" class="badge hidden"></span></a>
+        <a href="#customers" data-page="customers">👤 Customers</a>
+        <a href="#vehicles" data-page="vehicles">🏍️ Vehicles</a>
+        <a href="#settings" data-page="settings">⚙️ Settings</a>
+      </nav>
+      <button id="logout" class="btn ghost">Log out</button>
+    </aside>
+
+    <main>
+      <!-- Dashboard -->
+      <section id="page-dashboard" class="page">
+        <header class="page-head"><h2>Dashboard</h2><span class="live-dot">Live · refreshes every 10 s</span></header>
+        <div id="stats" class="stats"></div>
+        <div class="card">
+          <div class="card-head"><h3>Live rider locations</h3><span class="muted">Customers with an active booking · circle = service area</span></div>
+          <div id="liveMap" class="map"></div>
+        </div>
+      </section>
+
+      <!-- Bookings -->
+      <section id="page-bookings" class="page hidden">
+        <header class="page-head">
+          <h2>Bookings</h2>
+          <div class="chips" id="bookingFilter">
+            <button data-status="active" class="chip on">Active</button>
+            <button data-status="pending" class="chip">Pending</button>
+            <button data-status="completed" class="chip">Completed</button>
+            <button data-status="cancelled" class="chip">Cancelled</button>
+            <button data-status="all" class="chip">All</button>
+          </div>
+        </header>
+        <div class="card table-wrap"><table id="bookingTable"></table></div>
+      </section>
+
+      <!-- Customers -->
+      <section id="page-customers" class="page hidden">
+        <header class="page-head"><h2>Customers</h2><input id="customerSearch" class="search" placeholder="Search name or phone" /></header>
+        <div class="card table-wrap"><table id="customerTable"></table></div>
+      </section>
+
+      <!-- Vehicles -->
+      <section id="page-vehicles" class="page hidden">
+        <header class="page-head"><h2>Vehicles</h2><button id="addVehicle" class="btn primary">+ Add vehicle</button></header>
+        <div id="vehicleGrid" class="vehicle-grid"></div>
+      </section>
+
+      <!-- Settings -->
+      <section id="page-settings" class="page hidden">
+        <header class="page-head"><h2>Branch settings</h2></header>
+        <div class="card">
+          <form id="settingsForm" class="form-grid">
+            <label>Branch name<input name="branchName" required /></label>
+            <label>Support phone (Call button)<input name="supportPhone" required /></label>
+            <label class="span2">Address<input name="branchAddress" /></label>
+            <label>Opening hours<input name="openingHours" /></label>
+            <div class="span2 radius-box">
+              <div class="radius-head"><b>Service area</b><span class="radius-val"><span id="radiusLabel">4</span> km</span></div>
+              <input id="radiusSlider" type="range" min="1" max="30" step="0.5" />
+              <div class="chips" id="radiusPresets">
+                <button type="button" class="chip" data-km="3">3 km</button>
+                <button type="button" class="chip" data-km="4">4 km</button>
+                <button type="button" class="chip" data-km="5">5 km</button>
+                <button type="button" class="chip" data-km="8">8 km</button>
+                <button type="button" class="chip" data-km="10">10 km</button>
+                <button type="button" class="chip" data-km="15">15 km</button>
+              </div>
+              <label>Exact radius (km)<input name="serviceRadiusKm" type="number" step="0.1" min="0.5" max="100" required /></label>
+              <p class="muted">After you press Save, riders inside this circle can book in the app straight away. Riders outside it see the "Call us" screen.</p>
+            </div>
+            <label>Branch latitude<input name="branchLat" type="number" step="any" required /></label>
+            <label>Branch longitude<input name="branchLng" type="number" step="any" required /></label>
+            <p class="span2 muted">Tip: click on the map to set the exact branch location.</p>
+            <div id="settingsMap" class="map span2"></div>
+            <div class="span2"><button class="btn primary" type="submit">Save settings</button></div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Vehicle modal -->
+  <dialog id="vehicleDialog">
+    <form id="vehicleForm" method="dialog" class="form-grid">
+      <h3 class="span2" id="vehicleDialogTitle">Add vehicle</h3>
+      <label>Type
+        <select name="type" required>
+          <option value="bike">Bike</option>
+          <option value="scooter">Scooter</option>
+          <option value="car">Car</option>
+        </select>
+      </label>
+      <label>Brand<input name="brand" placeholder="Royal Enfield" /></label>
+      <label class="span2">Model name<input name="name" required placeholder="Classic 350" /></label>
+      <label>Price per hour (₹)<input name="pricePerHour" type="number" min="1" required /></label>
+      <label>Price per day (₹)<input name="pricePerDay" type="number" min="1" required /></label>
+      <label>Security deposit (₹)<input name="deposit" type="number" min="0" /></label>
+      <label>Units in fleet<input name="units" type="number" min="1" value="1" /></label>
+      <label>Fuel
+        <select name="fuel"><option>Petrol</option><option>Diesel</option><option>Electric</option><option>CNG</option></select>
+      </label>
+      <label>Transmission
+        <select name="transmission"><option>Manual</option><option>Automatic</option></select>
+      </label>
+      <label>Seats<input name="seats" type="number" min="1" /></label>
+      <label>Engine (cc)<input name="cc" type="number" min="0" /></label>
+      <label class="span2">Features (comma separated)<input name="features" placeholder="Helmet included, ABS" /></label>
+      <label class="span2">Photo<input name="image" type="file" accept="image/png,image/jpeg,image/webp" /></label>
+      <img id="vehiclePreview" class="span2 preview hidden" alt="" />
+      <label class="switch span2"><input name="visible" type="checkbox" checked /> <span>Show in app</span></label>
+      <p id="vehicleError" class="error span2"></p>
+      <div class="span2 actions">
+        <button type="button" class="btn ghost" id="vehicleCancel">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Customer modal -->
+  <dialog id="customerDialog"><div id="customerDetail"></div></dialog>
+
+  <!-- Notification centre -->
+  <div id="notifPanel" class="notif-panel hidden">
+    <div class="notif-head"><b>Notifications</b><button id="markRead" class="btn small ghost">Mark all read</button></div>
+    <button id="enableDesktop" class="btn small blue block hidden">🔔 Turn on desktop alerts</button>
+    <div id="notifList"></div>
+  </div>
+  <div id="alerts" class="alerts"></div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="config.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
