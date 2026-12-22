@@ -16,6 +16,10 @@ const ICON = { bike: '🏍️', scooter: '🛵', car: '🚗' };
 const DOC_NAME = { license: 'Driving licence', aadhaar: 'Aadhaar card' };
 
 let token = localStorage.getItem('rydoAdminToken');
+// Who is logged in: { role: 'super' | 'company', company, plans, graceDays } from /api/admin/me
+let me = null;
+const isSuper = () => me?.role === 'super';
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '—');
 
 // Where the Rydo server is (web/admin/config.js). Empty = same address as this page.
 const API = (window.RYDO_API || '').replace(/\/$/, '');
@@ -51,10 +55,34 @@ function showApp(on) {
   $('#app').classList.toggle('hidden', !on);
 }
 function logout() {
-  token = null;
+  token = null; me = null;
   localStorage.removeItem('rydoAdminToken');
+  clearInterval(start.timer); clearInterval(start.notifTimer);
   showApp(false);
 }
+
+// Shows what this login may see: the super admin gets Companies; a company admin gets its plan banner.
+function applyRole() {
+  const c = me.company;
+  $$('.super-only').forEach((el) => el.classList.toggle('hidden', !isSuper()));
+  $('#whoami').innerHTML = isSuper()
+    ? '<b>Rydo owner</b>Your branch and partner companies'
+    : `<b>${esc(c.name)}</b>${esc(c.planName || '')} plan · ends ${fmtDate(c.planEndsAt)}`;
+  $('#settingsTitle').textContent = isSuper() ? 'Branch settings' : 'Company settings';
+  $('#phoneLabel').textContent = isSuper() ? 'Support phone (Call button)' : 'Phone (riders call this)';
+  const banner = $('#planBanner');
+  let text = ''; let kind = '';
+  if (!isSuper()) {
+    const graceLeft = c.daysLeft + me.graceDays;
+    if (!c.live) { text = `Your plan ended on ${fmtDate(c.planEndsAt)}. Your vehicles are hidden from the Rydo app. Call Rydo to renew.`; kind = 'bad'; }
+    else if (c.daysLeft < 0) { text = `Your plan ended on ${fmtDate(c.planEndsAt)}. Your vehicles will be hidden from the app in ${graceLeft} day${graceLeft === 1 ? '' : 's'}. Call Rydo to renew.`; kind = 'bad'; }
+    else if (c.daysLeft <= 7) text = `Your ${c.planName} plan ends on ${fmtDate(c.planEndsAt)} (${c.daysLeft} day${c.daysLeft === 1 ? '' : 's'} left). Call Rydo to renew so riders keep seeing your vehicles.`;
+  }
+  banner.textContent = text;
+  banner.className = `plan-banner ${kind}`;
+  banner.classList.toggle('hidden', !text);
+}
+async function loadMe() { me = await api('GET', '/api/admin/me'); applyRole(); }
 $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
@@ -69,9 +97,11 @@ $('#loginForm').addEventListener('submit', async (e) => {
 $('#logout').addEventListener('click', logout);
 
 // ---------- routing ----------
-const pages = { dashboard: loadDashboard, bookings: loadBookings, customers: loadCustomers, vehicles: loadVehicles, settings: loadSettings };
+const pages = { dashboard: loadDashboard, bookings: loadBookings, customers: loadCustomers, vehicles: loadVehicles, settings: loadSettings, companies: loadCompanies };
 function route() {
-  const page = location.hash.slice(1) || 'dashboard';
+  if (!token || !me) return; // logged out: nothing to load
+  let page = location.hash.slice(1) || 'dashboard';
+  if (page === 'companies' && !isSuper()) page = 'dashboard';
   $$('.page').forEach((p) => p.classList.toggle('hidden', p.id !== `page-${page}`));
   $$('nav a').forEach((a) => a.classList.toggle('active', a.dataset.page === page));
   (pages[page] || loadDashboard)();
@@ -86,6 +116,7 @@ async function loadDashboard() {
     ['Active bookings', s.activeBookings, true], ['Waiting for approval', s.pendingBookings], ['Booked today', s.todayBookings],
     ['Customers', s.customers], ...(s.pendingDocuments ? [['Documents to verify', s.pendingDocuments]] : []), ['Vehicles shown in app', `${s.visibleVehicles}/${s.vehicles}`],
     ['Revenue (completed)', rupee(s.revenueCompleted)],
+    ...(isSuper() ? [['Partner companies live', s.companies], ...(s.companiesEndingSoon ? [['Plans ending this week', s.companiesEndingSoon]] : [])] : []),
   ];
   $('#stats').innerHTML = tiles.map(([l, v, hot], i) => `<div class="stat${hot ? ' hot' : ''}" style="animation-delay:${i * 40}ms"><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
   setBadge(s.pendingBookings);
@@ -217,6 +248,12 @@ async function openCustomer(id) {
 let vehicles = [];
 async function loadVehicles() {
   ({ vehicles } = await api('GET', '/api/admin/vehicles'));
+  // A partner's plan caps the fleet size; show how much is used.
+  const max = me?.company?.maxUnits;
+  let quota = $('#vehicleQuota');
+  if (!quota) { quota = document.createElement('span'); quota.id = 'vehicleQuota'; quota.className = 'muted'; $('#addVehicle').before(quota); }
+  const used = vehicles.reduce((n, v) => n + (v.units || 0), 0);
+  quota.textContent = max ? `${used} of ${max} vehicles on your ${me.company.planName} plan` : '';
   $('#vehicleGrid').innerHTML = vehicles.map((v, i) => `
     <div class="vcard${v.visible ? '' : ' off'}" style="animation-delay:${i * 35}ms">
       <div class="vimg">${v.image ? `<img src="${esc(API + v.image)}" alt="" />` : ICON[v.type]}</div>
@@ -347,6 +384,165 @@ $('#settingsForm').addEventListener('submit', async (e) => {
   } catch (err) { toast(err.message, true); }
 });
 
+// ---------- partner companies (super admin) ----------
+let companies = []; let plans = {}; let editingCompany = null;
+let companyMap; let companyMarker; let companyCircle;
+const PERIOD_NAME = { '1m': '1 month', '3m': '3 months', '1y': '1 year' };
+const PERIOD_MONTHS = { '1m': 1, '3m': 3, '1y': 12 };
+const istDay = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); // YYYY-MM-DD
+const addMonths = (iso, n) => { const d = new Date(iso); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString(); };
+
+function companyState(c) {
+  if (c.status === 'suspended') return ['suspended', 'Paused'];
+  if (!c.live) return ['expired', 'Plan ended · hidden'];
+  if (c.daysLeft < 0) return ['ending', `Ended · hides in ${c.daysLeft + (me?.graceDays ?? 3)} d`];
+  if (c.daysLeft <= 7) return ['ending', `Ends in ${c.daysLeft} d`];
+  return ['active', 'Active'];
+}
+const needsRenewal = (c) => c.status === 'active' && c.daysLeft <= 7;
+
+async function loadCompanies() {
+  const r = await api('GET', '/api/admin/companies');
+  companies = r.companies.filter((c) => !c.isMain); plans = r.plans;
+  $('#graceDays').textContent = me?.graceDays ?? 3;
+  const soon = companies.filter(needsRenewal);
+  const badge = $('#endingBadge'); badge.textContent = soon.length; badge.classList.toggle('hidden', !soon.length);
+  $('#endingSoon').classList.toggle('hidden', !soon.length);
+  $('#endingSoon').innerHTML = soon.length ? `⏰ Plans to renew: ${soon.map((c) => `${esc(c.name)} (${c.daysLeft < 0 ? `ended ${fmtDate(c.planEndsAt)}` : `ends ${fmtDate(c.planEndsAt)}`}, 📞 <a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>)`).join(' · ')}` : '';
+  $('#companyTable').innerHTML = `<thead><tr><th>Company</th><th>Contact</th><th>Login ID</th><th>Plan</th><th>Plan ends</th><th>Active rides</th><th></th></tr></thead><tbody>${
+    companies.length ? companies.map((c, i) => {
+      const [cls, label] = companyState(c);
+      return `<tr style="animation-delay:${i * 25}ms">
+        <td><div class="who">${esc(c.name)}</div><div class="muted">${esc(c.address || '—')} · ${c.radiusKm} km area</div></td>
+        <td>${esc(c.ownerName || '—')}<div><a href="tel:${esc(c.phone)}">📞 ${esc(c.phone)}</a></div></td>
+        <td><code>${esc(c.username)}</code></td>
+        <td>${esc(c.planName || '—')}<div class="muted">${c.units} of ${c.maxUnits ?? '∞'} vehicles</div></td>
+        <td>${fmtDate(c.planEndsAt)}<div><span class="pill ${cls}">${label}</span></div></td>
+        <td>${c.activeBookings}</td>
+        <td><div class="row-actions">
+          <button class="btn small green" data-pay="${c.id}">Payment</button>
+          <button class="btn small ghost" data-editc="${c.id}">Edit</button>
+          <button class="btn small ${c.status === 'suspended' ? 'blue' : 'red'}" data-pause="${c.id}">${c.status === 'suspended' ? 'Resume' : 'Pause'}</button>
+        </div></td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="7" class="empty">No partner companies yet. Add the first one.</td></tr>'
+  }</tbody>`;
+  $('#planTable').innerHTML = `<thead><tr><th>Plan</th><th>Vehicles</th><th>1 month</th><th>3 months</th><th>1 year</th></tr></thead><tbody>${
+    Object.values(plans).map((p) => `<tr><td><b>${esc(p.name)}</b></td><td>${p.maxUnits ? `Up to ${p.maxUnits}` : 'No limit'}</td><td>${rupee(p.prices['1m'])}</td><td>${rupee(p.prices['3m'])}</td><td>${rupee(p.prices['1y'])}</td></tr>`).join('')
+  }</tbody>`;
+}
+
+$('#companyTable').addEventListener('click', async (e) => {
+  const find = (id) => companies.find((c) => c.id === id);
+  const ed = e.target.closest('[data-editc]'); if (ed) return openCompany(find(ed.dataset.editc));
+  const pay = e.target.closest('[data-pay]'); if (pay) return openPayment(find(pay.dataset.pay));
+  const pause = e.target.closest('[data-pause]');
+  if (pause) {
+    const c = find(pause.dataset.pause);
+    const to = c.status === 'suspended' ? 'active' : 'suspended';
+    if (to === 'suspended' && !confirm(`Pause ${c.name}? Their vehicles disappear from the app and their admin login stops working until you resume them.`)) return;
+    try { await api('PATCH', `/api/admin/companies/${c.id}`, { status: to }); toast(to === 'active' ? `${c.name} resumed` : `${c.name} paused`); loadCompanies(); } catch (err) { toast(err.message, true); }
+  }
+});
+
+function fillPlanOptions(select, chosen) {
+  select.innerHTML = Object.entries(plans).map(([k, p]) => `<option value="${k}">${esc(p.name)} · ${p.maxUnits ? `up to ${p.maxUnits} vehicles` : 'no limit'}</option>`).join('');
+  select.value = chosen || 'starter';
+}
+
+function openCompany(c) {
+  editingCompany = c || null;
+  const f = $('#companyForm'); f.reset();
+  $('#companyDialogTitle').textContent = c ? `Edit ${c.name}` : 'Add company';
+  $('#companyError').textContent = '';
+  fillPlanOptions($('#companyPlan'), c?.plan);
+  f.elements.password.required = !c;
+  $('#companyPasswordLabel').textContent = c ? 'New password (leave empty to keep it)' : 'Password (at least 8 characters)';
+  $('#companyPlanHint').textContent = c ? 'To extend a paid plan, use the Payment button instead of changing the date.' : 'New companies start with 2 free months. Record payments with the Payment button.';
+  if (c) {
+    const map = { branchName: c.name, ownerName: c.ownerName, supportPhone: c.phone, licenceNumber: c.licenceNumber, branchAddress: c.address, openingHours: c.openingHours, serviceRadiusKm: c.radiusKm, branchLat: c.lat, branchLng: c.lng, username: c.username };
+    for (const [k, v] of Object.entries(map)) f.elements[k].value = v ?? '';
+    f.elements.planEndsAt.value = istDay(c.planEndsAt);
+  } else {
+    f.elements.planEndsAt.value = istDay(addMonths(new Date().toISOString(), 2));
+  }
+  $('#companyDialog').showModal();
+  if (!window.L) return;
+  if (!companyMap) {
+    companyMap = L.map('companyMap');
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(companyMap);
+    companyMap.on('click', (ev) => { f.elements.branchLat.value = ev.latlng.lat.toFixed(6); f.elements.branchLng.value = ev.latlng.lng.toFixed(6); drawCompany(); });
+    ['branchLat', 'branchLng', 'serviceRadiusKm'].forEach((k) => f.elements[k].addEventListener('input', drawCompany));
+  }
+  companyMarker?.remove(); companyCircle?.remove(); companyMarker = null; companyCircle = null;
+  setTimeout(() => {
+    companyMap.invalidateSize();
+    if (c) { drawCompany(); companyMap.fitBounds(companyCircle.getBounds(), { padding: [20, 20] }); } else companyMap.setView([26.9124, 75.7873], 11); // Jaipur
+  }, 60);
+}
+function drawCompany() {
+  const f = $('#companyForm');
+  const ll = [Number(f.elements.branchLat.value), Number(f.elements.branchLng.value)];
+  if (!ll.every(Number.isFinite) || !f.elements.branchLat.value) return;
+  companyMarker?.remove(); companyCircle?.remove();
+  companyMarker = L.marker(ll).addTo(companyMap);
+  companyCircle = L.circle(ll, { radius: Number(f.elements.serviceRadiusKm.value || 0) * 1000, color: '#3b6cf6', fillOpacity: 0.08 }).addTo(companyMap);
+}
+$('#addCompany').addEventListener('click', () => openCompany(null));
+$('#companyCancel').addEventListener('click', () => $('#companyDialog').close());
+$('#companyForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const body = {};
+  for (const k of ['branchName', 'ownerName', 'supportPhone', 'licenceNumber', 'branchAddress', 'openingHours', 'serviceRadiusKm', 'branchLat', 'branchLng', 'username', 'plan']) body[k] = f.elements[k].value;
+  if (f.elements.password.value) body.password = f.elements.password.value;
+  // The plan runs to the end of the chosen day in India; only sent when changed.
+  if (!editingCompany || f.elements.planEndsAt.value !== istDay(editingCompany.planEndsAt)) body.planEndsAt = `${f.elements.planEndsAt.value}T23:59:59+05:30`;
+  try {
+    if (editingCompany) await api('PATCH', `/api/admin/companies/${editingCompany.id}`, body); else await api('POST', '/api/admin/companies', body);
+    $('#companyDialog').close();
+    toast(editingCompany ? 'Company updated' : `Company added. Give them the login ID "${body.username.toLowerCase()}" and the password.`, false, editingCompany ? 2600 : 6000);
+    loadCompanies();
+  } catch (err) { $('#companyError').textContent = err.message; }
+});
+
+// Payments: extends the plan from its current end date (or today, if it has ended).
+let payingCompany = null; let amountTyped = false;
+async function openPayment(c) {
+  payingCompany = c; amountTyped = false;
+  const f = $('#paymentForm'); f.reset();
+  $('#paymentTitle').textContent = `Record payment · ${c.name}`;
+  $('#paymentError').textContent = '';
+  fillPlanOptions($('#paymentPlan'), c.plan);
+  updatePaymentHint();
+  $('#paymentDialog').showModal();
+  $('#paymentHistory').textContent = 'Loading…';
+  try {
+    const { payments } = await api('GET', `/api/admin/companies/${c.id}/payments`);
+    $('#paymentHistory').innerHTML = payments.length ? `<ul class="payments">${payments.map((p) => `<li>${fmtDate(p.at)}: ${rupee(p.amount)} by ${esc(p.method)} · ${esc(plans[p.plan]?.name || p.plan)}, ${PERIOD_NAME[p.period]} (to ${fmtDate(p.to)})${p.note ? ` · ${esc(p.note)}` : ''}</li>`).join('')}</ul>` : 'No payments yet.';
+  } catch (err) { $('#paymentHistory').textContent = err.message; }
+}
+function updatePaymentHint() {
+  const f = $('#paymentForm'); const c = payingCompany;
+  const plan = plans[f.elements.plan.value]; const period = f.elements.period.value;
+  if (!amountTyped) f.elements.amount.value = f.elements.method.value === 'Free offer' ? 0 : plan.prices[period];
+  const from = c.planEndsAt && new Date(c.planEndsAt) > new Date() ? c.planEndsAt : new Date().toISOString();
+  $('#paymentHint').textContent = `${plan.name} plan will run until ${fmtDate(addMonths(from, PERIOD_MONTHS[period]))}. List price ${rupee(plan.prices[period])} for ${PERIOD_NAME[period]}.`;
+}
+$('#paymentForm').addEventListener('change', (e) => { if (e.target.name !== 'amount' && e.target.name !== 'note') updatePaymentHint(); });
+$('#paymentForm').elements.amount.addEventListener('input', () => { amountTyped = true; });
+$('#paymentCancel').addEventListener('click', () => $('#paymentDialog').close());
+$('#paymentForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target));
+  try {
+    const r = await api('POST', `/api/admin/companies/${payingCompany.id}/payments`, body);
+    $('#paymentDialog').close();
+    toast(`Payment saved. ${payingCompany.name}'s plan now ends ${fmtDate(r.company.planEndsAt)}.`, false, 5000);
+    loadCompanies();
+  } catch (err) { $('#paymentError').textContent = err.message; }
+});
+
 // ---------- notifications ----------
 // Polls the API; a new booking or a customer cancellation pops an alert card, plays a chime,
 // rings the bell and (if allowed) shows a desktop notification.
@@ -369,7 +565,7 @@ async function pollNotifications() {
       chime();
       $('#bell').classList.remove('ring'); void $('#bell').offsetWidth; $('#bell').classList.add('ring');
       const page = location.hash.slice(1) || 'dashboard';
-      if (pages[page] && page !== 'settings') pages[page]().catch(() => {});
+      if (pages[page] && !['settings', 'companies'].includes(page)) pages[page]().catch(() => {});
     }
   }
   seenIds = new Set(notifications.map((n) => n.id));
@@ -438,16 +634,19 @@ $('#notifList').addEventListener('click', async (e) => {
 });
 
 // ---------- start ----------
-function start() {
+async function start() {
   showApp(true);
-  route();
+  try { await loadMe(); } catch (err) { if (token) toast(err.message, true); return; } // a 401 already logged out
   clearInterval(start.timer);
   clearInterval(start.notifTimer);
   seenIds = null;
   pollNotifications().catch(() => {});
   start.notifTimer = setInterval(() => pollNotifications().catch(() => {}), 5000);
+  route();
   start.timer = setInterval(() => {
     if (!token || document.hidden) return;
+    start.ticks = (start.ticks || 0) + 1;
+    if (start.ticks % 6 === 0) loadMe().catch(() => {}); // plan banner stays current
     const page = location.hash.slice(1) || 'dashboard';
     if (page === 'dashboard') loadDashboard().catch(() => {});
     if (page === 'bookings') loadBookings().catch(() => {});
