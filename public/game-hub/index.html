@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Game Hub | Free browser games by Qbixal</title>
+<meta name="description" content="Free games that run in your browser on phone, tablet and computer. No download and no sign-up.">
+<link rel="canonical" href="https://qbixal.com/game-hub/">
+<meta property="og:title" content="Qbixal Game Hub">
+<meta property="og:description" content="Free browser games for phone, tablet and computer.">
+<meta property="og:url" content="https://qbixal.com/game-hub/">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/hub.css">
+</head>
+<body>
+<a class="skip" href="#games">Skip to games</a>
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="/"><img src="assets/logo.svg" alt="" width="30" height="30">Qbixal <span>Game Hub</span></a>
+    <a class="home" href="/">Main site</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="hero-text">
+      <h1>Free games, right in your browser.</h1>
+      <p>Play on your phone, tablet or computer. Nothing to download, no account to make.</p>
+      <a class="btn" href="#games">See all games</a>
+    </div>
+    <div class="stage">
+      <button id="drop" class="stage-btn" type="button" aria-label="Qbix Stack: drop the block">
+        <canvas id="stack"></canvas>
+        <span class="stage-score" id="stackScore" aria-live="polite"></span>
+        <span class="stage-hint" id="stackHint">Tap to drop the block</span>
+      </button>
+      <a class="stage-full" href="stack/">Play full screen</a>
+    </div>
+  </section>
+
+  <section id="games" aria-labelledby="games-h">
+    <h2 id="games-h">Pick a game</h2>
+    <ul class="grid">
+      <li><a class="card" href="stack/" data-id="stack" data-label="Best">
+        <span class="cover" style="--c:#071d33"><svg viewBox="0 0 160 120" aria-hidden="true">
+          <g transform="translate(80 88)"><path d="M0-22 38 0 0 22-38 0Z" fill="#7a4bff"/><path d="M-38 0 0 22V60L-38 38Z" fill="#4a1fc4"/><path d="M38 0 0 22V60L38 38Z" fill="#5a2be0"/></g>
+          <g transform="translate(80 70)"><path d="M0-22 38 0 0 22-38 0Z" fill="#4d87ff"/><path d="M-38 0 0 22V40L-38 18Z" fill="#1549bd"/><path d="M38 0 0 22V40L38 18Z" fill="#1d59de"/></g>
+          <g transform="translate(94 44)"><path d="M0-22 38 0 0 22-38 0Z" fill="#5cf0ff"/><path d="M-38 0 0 22V40L-38 18Z" fill="#0aa3c2"/><path d="M38 0 0 22V40L38 18Z" fill="#12c3e0"/></g>
+        </svg></span>
+        <strong>Qbix Stack</strong><span class="meta">Tap to build a tower</span><span class="best"></span></a></li>
+      <li><a class="card" href="merge/" data-id="merge" data-label="Best">
+        <span class="cover" style="--c:#246bfe"><svg viewBox="0 0 160 120" aria-hidden="true" font-family="Manrope,sans-serif" font-weight="800" text-anchor="middle">
+          <rect x="32" y="12" width="46" height="46" rx="9" fill="#fff"/><text x="55" y="43" font-size="22" fill="#102a43">2</text>
+          <rect x="82" y="12" width="46" height="46" rx="9" fill="#bdf3ff"/><text x="105" y="43" font-size="22" fill="#102a43">4</text>
+          <rect x="32" y="62" width="46" height="46" rx="9" fill="#ffb31a"/><text x="55" y="93" font-size="20" fill="#102a43">64</text>
+          <rect x="82" y="62" width="46" height="46" rx="9" fill="#071d33"/><text x="105" y="92" font-size="16" fill="#fff">128</text>
+        </svg></span>
+        <strong>Number Merge</strong><span class="meta">Swipe to reach 2048</span><span class="best"></span></a></li>
+      <li><a class="card" href="snake/" data-id="snake" data-label="Best">
+        <span class="cover" style="--c:#65d9c5"><svg viewBox="0 0 160 120" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 92H70V60H38V28H104V70" stroke="#071d33" stroke-width="17"/><circle cx="100" cy="68" r="2.6" fill="#fff"/><circle cx="108" cy="68" r="2.6" fill="#fff"/>
+          <circle cx="126" cy="94" r="9" fill="#ff236d"/>
+        </svg></span>
+        <strong>Snake</strong><span class="meta">Swipe to steer and eat</span><span class="best"></span></a></li>
+      <li><a class="card" href="memory/" data-id="memory" data-label="Fewest moves">
+        <span class="cover" style="--c:#662dff"><svg viewBox="0 0 160 120" aria-hidden="true">
+          <rect x="22" y="28" width="50" height="64" rx="9" fill="#fff" transform="rotate(-7 47 60)"/><path d="m47 42 5.6 11.6 12.6 1.7-9.200 8.800 2.300 12.600L47 70.700l-11.300 6 2.300-12.600-9.200-8.800 12.600-1.700Z" fill="#ffb31a" transform="rotate(-7 47 60)"/>
+          <rect x="88" y="28" width="50" height="64" rx="9" fill="#fff" transform="rotate(7 113 60)"/><path d="m113 42 5.600 11.600 12.600 1.700-9.200 8.800 2.300 12.600-11.300-6-11.300 6 2.300-12.600-9.200-8.800 12.600-1.700Z" fill="#ffb31a" transform="rotate(7 113 60)"/>
+        </svg></span>
+        <strong>Memory Match</strong><span class="meta">Flip cards, find pairs</span><span class="best"></span></a></li>
+      <li><a class="card" href="tic-tac-toe/" data-id="ttt" data-label="Wins">
+        <span class="cover" style="--c:#ffb31a"><svg viewBox="0 0 160 120" aria-hidden="true" fill="none" stroke-linecap="round">
+          <path d="M64 14v92M96 14v92M34 44h92M34 76h92" stroke="#071d33" stroke-width="5"/>
+          <path d="m42 20 14 14m0-14L42 34M73 53l14 14m0-14L73 67M104 85l14 14m0-14-14 14" stroke="#fff" stroke-width="7"/><circle cx="111" cy="27" r="8" stroke="#071d33" stroke-width="7"/><circle cx="49" cy="92" r="8" stroke="#071d33" stroke-width="7"/>
+        </svg></span>
+        <strong>Tic Tac Toe</strong><span class="meta">Solo or two players</span><span class="best"></span></a></li>
+      <li><a class="card" href="bricks/" data-id="bricks" data-label="Best">
+        <span class="cover" style="--c:#ff236d"><svg viewBox="0 0 160 120" aria-hidden="true">
+          <g fill="#fff"><rect x="18" y="16" width="28" height="12" rx="3"/><rect x="50" y="16" width="28" height="12" rx="3"/><rect x="82" y="16" width="28" height="12" rx="3"/><rect x="114" y="16" width="28" height="12" rx="3"/></g>
+          <g fill="#ffb31a"><rect x="18" y="32" width="28" height="12" rx="3"/><rect x="50" y="32" width="28" height="12" rx="3"/><rect x="114" y="32" width="28" height="12" rx="3"/></g>
+          <circle cx="98" cy="66" r="7" fill="#fff"/><rect x="50" y="96" width="50" height="10" rx="5" fill="#071d33"/>
+        </svg></span>
+        <strong>Brick Breaker</strong><span class="meta">Drag to bounce the ball</span><span class="best"></span></a></li>
+    </ul>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Your scores are saved only on this device.</p>
+  <p>Made by <a href="/">Qbixal Private Limited</a></p>
+</footer>
+<script type="module" src="assets/hub.js"></script>
+</body>
+</html>
