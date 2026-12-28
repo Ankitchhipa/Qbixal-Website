@@ -30,6 +30,10 @@ h1{font-size:clamp(34px,5.4vw,62px);line-height:1.05;letter-spacing:-.05em;font-
 .stage-hint:empty{display:none}
 .stage-full{position:absolute;right:14px;top:14px;color:#fff;background:var(--deep);border-radius:8px;font-size:14px;font-weight:600;padding:10px 12px;text-underline-offset:4px}
 .stage-full:hover{color:#18e7ff}
+.stage-close{display:none;position:absolute;right:14px;top:max(14px,env(safe-area-inset-top));border:0;border-radius:8px;padding:11px 18px;background:#fff;color:var(--navy);font:700 15px/1.5 Manrope,system-ui,sans-serif;cursor:pointer}
+.stage.is-full{width:100%;height:100%;max-height:none;border-radius:0}
+.stage.is-full .stage-full{display:none}
+.stage.is-full .stage-close{display:block}
 
 h2{font-size:clamp(26px,3.4vw,36px);letter-spacing:-.04em;line-height:1.15;margin:0 0 24px}
 #games{scroll-margin-top:24px}

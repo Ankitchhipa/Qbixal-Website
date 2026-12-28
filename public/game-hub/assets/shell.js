@@ -1,4 +1,6 @@
 // Shared by every game: header, scores, game-over panel, canvas sizing, input.
+import { canFullscreen, isFullscreen, enterFullscreen, exitFullscreen, onFullscreenChange, fullscreenOnFirstPlay } from './fullscreen.js';
+
 const key = id => 'qbixal-games:' + id;
 export function getBest(id) { try { return +localStorage.getItem(key(id)) || 0; } catch { return 0; } }
 export function saveBest(id, n, lowerIsBetter) {
@@ -14,6 +16,7 @@ export function shell({ id, name, help, label = 'Score', bestLabel = 'Best', low
       <a class="back" href="../" aria-label="All games"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
       <h1>${name}</h1>
       <dl><div><dt>${label}</dt><dd id="score">0</dd></div><div><dt>${bestLabel}</dt><dd id="best">–</dd></div></dl>
+      <button class="full" type="button"${canFullscreen ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></button>
       <button class="again" type="button" aria-label="Restart"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.500-5.800L4 8.500M4 4v4.500h4.500"/></svg></button>
     </header>
     <main id="stage"></main>
@@ -30,6 +33,18 @@ export function shell({ id, name, help, label = 'Score', bestLabel = 'Best', low
   $('.again').onclick = go;
   $('.play').onclick = go;
   showBest();
+
+  const full = $('.full');
+  const showFull = () => {
+    const on = isFullscreen();
+    full.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+    full.querySelector('path').setAttribute('d', on ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
+  };
+  full.onclick = () => { full.blur(); isFullscreen() ? exitFullscreen() : enterFullscreen(); };
+  onFullscreenChange(showFull);
+  showFull();
+  fullscreenOnFirstPlay();
+
   return {
     stage: $('#stage'),
     get isOver() { return !over.hidden; },

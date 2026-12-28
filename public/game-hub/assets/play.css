@@ -6,8 +6,9 @@ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-
 button{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
 .top{display:flex;align-items:center;gap:4px;padding:8px;width:100%;max-width:720px;margin:0 auto}
-.back,.again{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:12px;background:none;color:#fff;cursor:pointer}
-.back:hover,.again:hover{background:#ffffff1c}
+.back,.again,.full{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:12px;background:none;color:#fff;cursor:pointer}
+.full[hidden]{display:none}
+.back:hover,.again:hover,.full:hover{background:#ffffff1c}
 h1{flex:1;min-width:0;font-size:17px;font-weight:800;letter-spacing:-.02em;line-height:1.15;margin:0}
 dl{display:flex;gap:18px;margin:0 8px;text-align:right}
 dt{font-size:12px;color:#a9c3e0;line-height:1.2;white-space:nowrap}
@@ -23,3 +24,5 @@ dd{margin:0;font-weight:800;font-size:19px;line-height:1.2;font-variant-numeric:
 .play{width:100%;border:0;border-radius:10px;padding:14px;background:var(--blue);color:#fff;font-weight:700;cursor:pointer}
 .over a{display:block;padding:14px;color:var(--navy);font-weight:600;text-decoration:none}
 @media(max-height:460px){.help{display:none}.top{padding:2px 8px}}
+/* Small phones: the score matters more than the name, which screen readers still get. */
+@media(max-width:374px){h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}dl{margin-left:auto}}
